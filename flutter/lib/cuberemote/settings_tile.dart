@@ -20,7 +20,7 @@ class CubeRemoteSettingsSection {
         if (isAgentFlavor)
           SettingsTile(
             title: const Text('장비 등록 / 재등록'),
-            description: const Text('매장 ID, 매장명, 장비 닉네임 변경'),
+            description: const Text('매장명, 장비 닉네임 변경'),
             leading: const Icon(Icons.app_registration),
             onPressed: (ctx) {
               Navigator.of(ctx).push(MaterialPageRoute(

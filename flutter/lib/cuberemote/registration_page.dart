@@ -17,12 +17,27 @@ class CubeRemoteRegistrationPage extends StatefulWidget {
 }
 
 class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage> {
-  final _shopId   = TextEditingController();
+  final _code     = TextEditingController();
   final _shopNm   = TextEditingController();
-  final _hId      = TextEditingController();
   final _deviceNm = TextEditingController();
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefillCurrent();
+  }
+
+  /// 재등록이면 지금 값을 채워둔다 — 장비명만 바꾸려는 경우가 대부분이고,
+  /// 매장명이 한 글자라도 다르면 서버가 새 매장을 만들어 버린다.
+  Future<void> _prefillCurrent() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    _code.text     = prefs.getString(PREF_PARTNER_CODE) ?? '';
+    _shopNm.text   = prefs.getString(PREF_SHOP_NM) ?? '';
+    _deviceNm.text = prefs.getString(PREF_DEVICE_NM) ?? '';
+  }
 
   Future<void> _skip() async {
     final prefs = await SharedPreferences.getInstance();
@@ -31,29 +46,34 @@ class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage>
   }
 
   Future<void> _register() async {
-    final shopId   = _shopId.text.trim();
+    final code     = _code.text.trim().toUpperCase();
     final shopNm   = _shopNm.text.trim();
     final deviceNm = _deviceNm.text.trim();
 
-    if (shopId.isEmpty || shopNm.isEmpty || deviceNm.isEmpty) {
-      setState(() => _error = '매장 ID, 매장명, 장비 닉네임은 필수입니다.');
+    if (code.isEmpty || shopNm.isEmpty || deviceNm.isEmpty) {
+      setState(() => _error = '대리점 코드, 매장명, 장비 닉네임은 필수입니다.');
       return;
     }
 
     setState(() { _loading = true; _error = null; });
     try {
-      final result = await ApiClient.verifyShop(shopId);
+      final result = await ApiClient.registerDevice(partnerCode: code, shopNm: shopNm);
       if (result['valid'] != true) {
         setState(() => _error = result['error']?.toString() ?? '서버 검증 실패');
         return;
       }
 
+      // shop_id 는 서버가 만든 값이다 (사용자는 매장명만 입력)
+      final shopId = result['shop_id']?.toString() ?? '';
+      final hId    = result['h_id']?.toString() ?? '';
+
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(PREF_SHOP_ID, shopId);
       await prefs.setString(PREF_P_ID,   result['p_id']?.toString() ?? '');
-      await prefs.setString(PREF_H_ID,   _hId.text.trim());
+      await prefs.setString(PREF_H_ID,   hId);
       await prefs.setString(PREF_SHOP_NM, result['shop_nm']?.toString() ?? shopNm);
       await prefs.setString(PREF_DEVICE_NM, deviceNm);
+      await prefs.setString(PREF_PARTNER_CODE, code);
       await prefs.setBool('cuberemote_skipped', false);
 
       // v1.0.30: Rust service heartbeat 가 즉시 사용할 수 있게 ProgramData 에 mirror.
@@ -69,7 +89,7 @@ class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage>
         await _writeAgentJson(
           shopId: shopId,
           pId: result['p_id']?.toString() ?? '',
-          hId: _hId.text.trim(),
+          hId: hId,
           shopNm: result['shop_nm']?.toString() ?? shopNm,
           deviceNm: deviceNm,
           rustdeskPassword: existingPassword,
@@ -109,13 +129,20 @@ class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage>
               style: TextStyle(fontSize: 13, color: Colors.black54),
             ),
             const SizedBox(height: 20),
-            TextField(controller: _shopId,   decoration: _dec('매장 ID *',   '예: SHOP001')),
+            TextField(
+              controller: _code,
+              textCapitalization: TextCapitalization.characters,
+              decoration: _dec('대리점 코드 *', '대리점에서 받은 코드 (없으면 대리점 ID)'),
+            ),
             const SizedBox(height: 12),
             TextField(controller: _shopNm,   decoration: _dec('매장명 *',    '예: 강남점')),
             const SizedBox(height: 12),
-            TextField(controller: _hId,      decoration: _dec('본사 ID',     '선택')),
-            const SizedBox(height: 12),
             TextField(controller: _deviceNm, decoration: _dec('장비 닉네임 *', '예: 카운터1')),
+            const SizedBox(height: 6),
+            const Text(
+              '같은 매장명이 없으면 새 매장으로 등록됩니다.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
             if (_error != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -148,7 +175,7 @@ class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage>
 
   @override
   void dispose() {
-    _shopId.dispose(); _shopNm.dispose(); _hId.dispose(); _deviceNm.dispose();
+    _code.dispose(); _shopNm.dispose(); _deviceNm.dispose();
     super.dispose();
   }
 

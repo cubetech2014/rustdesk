@@ -9,26 +9,33 @@ class ApiClient {
   static final _client = http.Client();
   static const _timeout = Duration(seconds: 10);
 
+  /// POST /register_device.php — 대리점 코드 + 매장명으로 등록.
+  /// 같은 대리점에 같은 매장명이 없으면 서버가 매장을 새로 만든다.
+  ///
   /// 실패하면 {valid: false, error: 등록 화면에 그대로 보일 문구} 를 돌려준다.
   /// 예전엔 모든 실패를 null 로 뭉개서 '서버 검증 실패' 만 떴고, 매장 미등록인지
   /// 인증서 문제인지 네트워크 문제인지 현장에서 알 수 없었다 (2026-09-30 BF01).
-  static Future<Map<String, dynamic>> verifyShop(String shopId) async {
+  static Future<Map<String, dynamic>> registerDevice({
+    required String partnerCode,
+    required String shopNm,
+  }) async {
     try {
       final resp = await _client
           .post(
-            Uri.parse('$API_BASE/verify_shop.php'),
+            Uri.parse('$API_BASE/register_device.php'),
             headers: {'Content-Type': 'application/json; charset=utf-8'},
-            body: jsonEncode({'shop_id': shopId}),
+            body: jsonEncode({'partner_code': partnerCode, 'shop_nm': shopNm}),
           )
           .timeout(_timeout);
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       }
-      if (resp.statusCode == 404) {
-        return _verifyFail('등록되지 않은 매장 ID 입니다.\n대시보드 매장 등록 탭에서 먼저 등록해 주세요.');
-      }
-      if (resp.statusCode == 403) {
-        return _verifyFail('차단된 매장입니다. 관리자에게 문의해 주세요.');
+      // 4xx 는 서버가 화면에 그대로 보일 문구를 준다 (없는 대리점 코드, 차단된 매장 등)
+      if (resp.statusCode >= 400 && resp.statusCode < 500) {
+        try {
+          final msg = (jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>)['error'];
+          if (msg is String && msg.isNotEmpty) return _verifyFail(msg);
+        } catch (_) {}
       }
       return _verifyFail('서버 오류입니다 (HTTP ${resp.statusCode}). 잠시 후 다시 시도해 주세요.');
     } on TlsException catch (e) {

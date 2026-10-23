@@ -26,6 +26,8 @@ const PREF_P_ID      = "cuberemote_p_id";
 const PREF_H_ID      = "cuberemote_h_id";
 const PREF_SHOP_NM   = "cuberemote_shop_nm";
 const PREF_DEVICE_NM = "cuberemote_device_nm";
+// 등록 화면에서 입력한 대리점 코드 — 재등록 때 다시 채워두는 용도만. heartbeat 는 p_id 를 쓴다
+const PREF_PARTNER_CODE = "cuberemote_partner_code";
 
 // SharedPreferences 키 — viewer 토큰 세션
 const PREF_SESSION_TOKEN  = "cuberemote_session_token";
