@@ -33,6 +33,7 @@ class AgentService {
   /// 1회만 실행: RustDesk 옵션 + 영구 비밀번호 자동 설정
   /// - 플로팅 창 비활성화
   /// - 비밀번호 인증 모드 (수락 불필요)
+  /// - 연결 관리 창 숨김 (Windows)
   /// - 영구 비밀번호: 없으면 생성, 있으면 그대로 RustDesk에 다시 적용
   static Future<String?> _initOnce() async {
     if (_initialized) return null;
@@ -47,6 +48,14 @@ class AgentService {
     } catch (_) {}
     try {
       await bind.mainSetOption(key: 'approve-mode', value: 'password');
+    } catch (_) {}
+    // Windows: 원격 접속 시 POS 화면에 뜨는 연결 관리 창(--cm)을 숨긴다.
+    //   RustDesk 의 hide_cm() 은 이 값 + 위 두 옵션(password / use-permanent-password)
+    //   셋이 모두 맞아야 켜지고, custom client(APP_NAME != RustDesk)에서만 동작한다.
+    //   CM 은 이 값을 시작할 때 한 번만 읽는다 (main.dart runConnectionManagerScreen).
+    //   관리자가 채팅을 보내면 CM 창이 다시 나타난다 (chat_model.receive). Android 는 무관.
+    try {
+      await bind.mainSetOption(key: 'allow-hide-cm', value: 'Y');
     } catch (_) {}
 
     // 영구 비밀번호: 저장된 게 있으면 재사용, 없으면 새로 생성
