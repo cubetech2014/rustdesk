@@ -13,6 +13,8 @@ import '../../common/widgets/dialog.dart';
 import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
+import '../../cuberemote/agent_service.dart';
+import '../../cuberemote/support_wait_card.dart';
 import 'home_page.dart';
 
 class ServerPage extends StatefulWidget implements PageShape {
@@ -189,10 +191,17 @@ class _ServerPageState extends State<ServerPage> {
       await gFFI.serverModel.fetchID();
     });
     gFFI.serverModel.checkAndroidPermission();
+    // CubeRemote: 등록 / 끊김(410) 때 원격지원 대기 카드 ↔ 기본 카드를 바꿔 그린다
+    AgentService.registered.addListener(_onCubeRegisteredChanged);
+  }
+
+  void _onCubeRegisteredChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    AgentService.registered.removeListener(_onCubeRegisteredChanged);
     _updateTimer?.cancel();
     super.dispose();
   }
@@ -210,11 +219,16 @@ class _ServerPageState extends State<ServerPage> {
                       mainAxisAlignment: MainAxisAlignment.start,
                       children: [
                         buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
-                            ? ServerInfo()
-                            : ServiceNotRunningNotification(),
+                        // CubeRemote: 등록 전 agent 는 기본 카드(서비스 시작, ID·비밀번호, 권한) 대신
+                        // 원격지원 대기 카드 하나 — cuberemote/support_wait_card.dart
+                        if (SupportWaitCard.active)
+                          const SupportWaitCard()
+                        else if (gFFI.serverModel.isStart)
+                          ServerInfo()
+                        else
+                          ServiceNotRunningNotification(),
                         const ConnectionManager(),
-                        const PermissionChecker(),
+                        if (!SupportWaitCard.active) const PermissionChecker(),
                         SizedBox.fromSize(size: const Size(0, 15.0)),
                       ],
                     ),

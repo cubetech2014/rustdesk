@@ -218,9 +218,12 @@ class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage>
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
-            const Text(
-              '등록하면 60초마다 서버로 상태를 보고합니다.\n관리자용으로만 쓰려면 건너뛰세요.',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
+            Text(
+              // Android 는 등록 전에도 원격지원 대기 화면으로 원격을 받는다 (support_wait_card.dart)
+              Platform.isAndroid
+                  ? '등록하면 60초마다 서버로 상태를 보고하고,\n대시보드에서 언제든 바로 접속할 수 있습니다.'
+                  : '등록하면 60초마다 서버로 상태를 보고합니다.\n관리자용으로만 쓰려면 건너뛰세요.',
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
             ),
             if (_revoked) ...[
               const SizedBox(height: 16),
@@ -276,7 +279,7 @@ class _CubeRemoteRegistrationPageState extends State<CubeRemoteRegistrationPage>
             const SizedBox(height: 8),
             TextButton(
               onPressed: _loading ? null : _skip,
-              child: const Text('건너뛰기 (뷰어 모드로만 사용)'),
+              child: Text(Platform.isAndroid ? '나중에' : '건너뛰기 (뷰어 모드로만 사용)'),
             ),
           ],
         ),

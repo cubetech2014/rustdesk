@@ -30,6 +30,33 @@ class AgentService {
   /// main_hook 의 _UpdateGate 가 보고 있다가 등록 화면을 띄운다.
   static final ValueNotifier<bool> revoked = ValueNotifier(false);
 
+  /// 매장에 등록돼 있나 (shop_id 가 있나). Android 홈 화면은 등록 전이면 RustDesk 기본 카드 대신
+  /// 원격지원 대기 카드를 보인다 (support_wait_card.dart).
+  /// onAppStart 가 runApp 전에 채우고, 등록하면 start() 가 true, 끊기면(410) false.
+  static final ValueNotifier<bool> registered = ValueNotifier(false);
+
+  static bool _waitingOptionsApplied = false;
+
+  /// 등록 전 원격지원: 임시 비밀번호(숫자 8자리)로 받는다. support flavor(main_hook _initSupport)와 같은 값.
+  /// 등록하면 start() → _initOnce 가 영구 비밀번호로 되돌린다.
+  ///
+  /// 프로세스당 한 번만 — 홈 탭을 오갈 때마다 다시 하면 고객이 불러주는 사이 비밀번호가 바뀐다.
+  /// 등록됐다가 끊기면(410) 다시 해야 하므로 start() 가 플래그를 푼다.
+  static Future<void> applyWaitingOptions() async {
+    if (_waitingOptionsApplied || registered.value) return;
+    _waitingOptionsApplied = true;
+    try {
+      // 서비스 시작 때 '다른 앱 위에 표시' 권한을 묻지 않게 (등록된 agent 와 같은 값)
+      await bind.mainSetLocalOption(key: 'disable-floating-window', value: 'Y');
+      await bind.mainSetOption(key: 'verification-method', value: 'use-temporary-password');
+      await bind.mainSetOption(key: 'approve-mode', value: 'password');
+      await bind.mainSetOption(key: 'temporary-password-length', value: '8');
+      await bind.mainSetOption(key: 'allow-numeric-one-time-password', value: 'Y');
+      // 옵션만 바꾸면 이미 만들어진 임시 비번이 그대로 남는다 (main_hook _initSupport v1.0.34 참고)
+      await bind.mainUpdateTemporaryPassword();
+    } catch (_) {}
+  }
+
   static Future<bool> isAgentMode() async {
     final prefs = await SharedPreferences.getInstance();
     return (prefs.getString(PREF_SHOP_ID) ?? '').isNotEmpty;
@@ -88,6 +115,11 @@ class AgentService {
     if (!await isAgentMode()) return;
     _running = true;
     revoked.value = false;
+    registered.value = true;
+    // 등록 전 원격지원(임시 비밀번호)을 거쳐 같은 프로세스에서 등록했을 수 있다 —
+    // 첫 heartbeat 에서 영구 비밀번호 옵션을 다시 걸게 한다
+    _initialized = false;
+    _waitingOptionsApplied = false;
 
     // 시작과 함께 백그라운드 업데이트 체크 (1회)
     UpdateService.checkInBackground();
@@ -121,6 +153,7 @@ class AgentService {
         if (await file.exists()) await file.delete();
       } catch (_) {}
     }
+    registered.value = false;
     revoked.value = true;
   }
 

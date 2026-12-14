@@ -34,6 +34,9 @@ class CubeRemoteMainHook {
     if (isAgentFlavor) {
       final prefs = await SharedPreferences.getInstance();
       final registered = (prefs.getString(PREF_SHOP_ID) ?? '').isNotEmpty;
+      // runApp 전에 채운다 — start() 가 채우길 기다리면 등록된 장비도 첫 화면에 원격지원 대기
+      // 카드가 잠깐 떠서 임시 비밀번호 모드로 바뀔 수 있다
+      AgentService.registered.value = registered;
       if (registered) {
         AgentService.start();
       }
@@ -51,7 +54,7 @@ class CubeRemoteMainHook {
   }
 
   /// 앱 루트 위젯 래핑
-  /// - Agent flavor 첫 실행 → 매장 등록 화면
+  /// - Agent flavor 첫 실행 → 매장 등록 화면 (Windows. Android 는 홈 화면의 원격지원 대기 카드)
   /// - Agent 등록됨 / Viewer / Support → _UpdateGate 만 (widget tree 안정성 위해 단일 분기)
   ///   _UpdateGate 가 viewer 일 때 추가로 인증 route 처리.
   static Widget wrapApp(Widget child) {
@@ -65,7 +68,13 @@ class CubeRemoteMainHook {
       return _UpdateGate(child: child);
     }
 
-    // Agent
+    // Agent — Android 는 등록 전에도 곧장 RustDesk 홈 화면으로 간다. 그 맨 위의 원격지원 대기
+    // 카드(support_wait_card.dart)가 첫 화면이다: 고객은 [원격지원 시작] 을 누르고 번호를
+    // 불러주기만 하고, 등록은 상담원이 접속해서 화면을 보며 한다.
+    // Windows agent 는 그대로 등록 화면부터 (1회용 원격은 런처가 맡는다).
+    if (Platform.isAndroid) {
+      return _UpdateGate(child: child);
+    }
     return FutureBuilder<_LaunchState>(
       future: _resolveLaunch(),
       builder: (context, snap) {
