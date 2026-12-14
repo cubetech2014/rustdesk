@@ -125,6 +125,17 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # windows-2022 runner 이미지에서 unzip 이 빠졌다 (2026-12, upstream rustdesk #17560).
+      # flutter-action v2.12.0 의 setup.sh 는 set -e 가 없어서 unzip 이 없으면 압축을
+      # 못 풀고도 "성공" 으로 끝나고, 다음 단계에서 'flutter' 를 못 찾고 실패한다 (v1.0.52 첫 빌드).
+      - name: Ensure unzip is available for Flutter
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Install flutter
         uses: subosito/flutter-action@v2.12.0 #https://github.com/subosito/flutter-action/issues/277
         with:
