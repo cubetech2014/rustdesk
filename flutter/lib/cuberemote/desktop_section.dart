@@ -10,6 +10,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'agent_service.dart';
 import 'config.dart';
 import 'registration_page.dart';
 import 'session_service.dart';
@@ -41,7 +42,15 @@ class _CubeRemoteDesktopSectionState extends State<CubeRemoteDesktopSection> {
     }
     if (isAgentFlavor) {
       _loadShopInfo();
+      // 교체로 끊기거나 (등록 풀림) 끊긴 뒤 다시 등록하면 사이드바 매장 표시를 다시 읽는다
+      AgentService.revoked.addListener(_loadShopInfo);
     }
+  }
+
+  @override
+  void dispose() {
+    AgentService.revoked.removeListener(_loadShopInfo);
+    super.dispose();
   }
 
   /// SharedPreferences 에서 매장 정보 읽어 state 갱신.

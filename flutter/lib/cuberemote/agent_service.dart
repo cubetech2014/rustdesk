@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'api_client.dart';
@@ -24,6 +25,10 @@ class AgentService {
   static Timer? _timer;
   static bool _running = false;
   static bool _initialized = false;
+
+  /// 서버가 이 장비를 끊었다 (다른 장비가 '기존 연결 끊고 교체' 로 등록함).
+  /// main_hook 의 _UpdateGate 가 보고 있다가 등록 화면을 띄운다.
+  static final ValueNotifier<bool> revoked = ValueNotifier(false);
 
   static Future<bool> isAgentMode() async {
     final prefs = await SharedPreferences.getInstance();
@@ -82,6 +87,7 @@ class AgentService {
     if (_running) return;
     if (!await isAgentMode()) return;
     _running = true;
+    revoked.value = false;
 
     // 시작과 함께 백그라운드 업데이트 체크 (1회)
     UpdateService.checkInBackground();
@@ -98,6 +104,24 @@ class AgentService {
     _timer?.cancel();
     _timer = null;
     _running = false;
+  }
+
+  /// 서버가 410 을 줬다 — 이 매장에 다른 장비가 교체로 등록됐다.
+  /// 등록을 풀어서 heartbeat 를 멈추고 (Flutter + Rust service 둘 다) 등록 화면으로 보낸다.
+  /// 대리점 코드 / 매장명 / 장비 닉네임은 남겨 둔다 — 재등록 화면에 미리 채워진다.
+  static Future<void> _onRevoked(SharedPreferences prefs) async {
+    stop();
+    await prefs.remove(PREF_SHOP_ID);
+    await prefs.setBool(PREF_REVOKED, true);
+    if (Platform.isWindows) {
+      // Rust service heartbeat 는 agent.json 이 없으면 조용히 쉰다 (cuberemote_heartbeat.rs)
+      try {
+        final programData = Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData';
+        final file = File('$programData\\CubeRemote\\agent.json');
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
+    revoked.value = true;
   }
 
   static Future<void> _sendOnce() async {
@@ -124,7 +148,7 @@ class AgentService {
         remoteVersion = await bind.mainGetVersion();
       } catch (_) {}
 
-      await ApiClient.sendHeartbeat({
+      final result = await ApiClient.sendHeartbeat({
         'device_id':     deviceId,
         'p_id':          pId,
         'h_id':          hId,
@@ -142,6 +166,11 @@ class AgentService {
         'os_version':    await DeviceInfoHelper.getOsVersion(),
         'rustdesk_password': pwd,
       });
+      if (result == HeartbeatResult.revoked) {
+        // agent.json 을 다시 쓰기 전에 멈춘다 — 쓰면 Rust service 가 계속 보낸다
+        await _onRevoked(prefs);
+        return;
+      }
 
       // v1.0.30: Rust service heartbeat (cuberemote_heartbeat.rs) 가 읽을 수 있게
       //   ProgramData/CubeRemote/agent.json 에 등록 정보 + 비번 mirror.

@@ -15,20 +15,38 @@ class ApiClient {
   /// 실패하면 {valid: false, error: 등록 화면에 그대로 보일 문구} 를 돌려준다.
   /// 예전엔 모든 실패를 null 로 뭉개서 '서버 검증 실패' 만 떴고, 매장 미등록인지
   /// 인증서 문제인지 네트워크 문제인지 현장에서 알 수 없었다 (2026-09-30 BF01).
+  ///
+  /// 그 매장에 다른 장비가 있으면 서버가 409 로 {result: 'shop_in_use', shop_nm, devices}
+  /// 를 준다. 그대로 돌려주면 등록 화면이 교체 / 추가 / 취소 를 묻고 [mode] 를 붙여 다시 부른다.
+  ///   [deviceId] 이 장비의 RustDesk ID. 재등록이면 서버가 묻지 않고, 교체할 때 자신은 끊지 않는다
+  ///   [mode]     '' (아직 안 물음) / 'replace' / 'add'
   static Future<Map<String, dynamic>> registerDevice({
     required String partnerCode,
     required String shopNm,
+    String deviceId = '',
+    String mode = '',
   }) async {
     try {
       final resp = await _client
           .post(
             Uri.parse('$API_BASE/register_device.php'),
             headers: {'Content-Type': 'application/json; charset=utf-8'},
-            body: jsonEncode({'partner_code': partnerCode, 'shop_nm': shopNm}),
+            body: jsonEncode({
+              'partner_code': partnerCode,
+              'shop_nm': shopNm,
+              'device_id': deviceId,
+              'mode': mode,
+            }),
           )
           .timeout(_timeout);
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         return jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      }
+      if (resp.statusCode == 409) {
+        try {
+          final body = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+          if (body['result'] == 'shop_in_use') return body;
+        } catch (_) {}
       }
       // 4xx 는 서버가 화면에 그대로 보일 문구를 준다 (없는 대리점 코드, 차단된 매장 등)
       if (resp.statusCode >= 400 && resp.statusCode < 500) {
@@ -57,7 +75,9 @@ class ApiClient {
   // OS 가 준 문구는 앞뒤에 줄바꿈/탭이 붙어 온다
   static String _osDetail(OSError? os, String fallback) => (os?.message ?? fallback).trim();
 
-  static Future<bool> sendHeartbeat(Map<String, dynamic> data) async {
+  /// 410 = 다른 장비로 교체되어 서버가 이 장비를 끊었다 (register_device.php 의 replace).
+  /// 다시 등록하기 전까지 서버는 이 장비의 heartbeat 를 받지 않는다.
+  static Future<HeartbeatResult> sendHeartbeat(Map<String, dynamic> data) async {
     try {
       final resp = await _client
           .post(
@@ -66,9 +86,11 @@ class ApiClient {
             body: jsonEncode(data),
           )
           .timeout(_timeout);
-      return resp.statusCode >= 200 && resp.statusCode < 300;
+      if (resp.statusCode >= 200 && resp.statusCode < 300) return HeartbeatResult.ok;
+      if (resp.statusCode == 410) return HeartbeatResult.revoked;
+      return HeartbeatResult.failed;
     } catch (_) {
-      return false;
+      return HeartbeatResult.failed;
     }
   }
 
@@ -177,4 +199,10 @@ class ApiClient {
           .timeout(_timeout);
     } catch (_) {}
   }
+}
+
+enum HeartbeatResult {
+  ok,
+  failed,   // 네트워크 / 서버 오류 — 다음 주기에 다시 보낸다
+  revoked,  // 410 — 다른 장비로 교체되어 끊겼다. AgentService 가 등록을 푼다
 }

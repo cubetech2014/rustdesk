@@ -122,7 +122,39 @@ class _UpdateGateState extends State<_UpdateGate> {
       }
       // 인증 후 (또는 viewer 가 아니면 곧장) 업데이트 모달 체크
       _maybePrompt();
+      if (isAgentFlavor) {
+        _watchRevoked();
+      }
     });
+  }
+
+  bool _revokedPageOpen = false;
+
+  /// 다른 장비가 이 매장에 '기존 연결 끊고 교체' 로 등록하면 서버가 이 장비의 heartbeat 를
+  /// 410 으로 거부한다 → AgentService 가 등록을 풀고 revoked 를 켠다 → 등록 화면을 띄운다.
+  /// 앱을 다시 켜면 등록이 풀려 있으므로 wrapApp 이 처음부터 등록 화면을 띄운다.
+  Future<void> _watchRevoked() async {
+    // RustDesk 의 GetMaterialApp navigator 가 init 되도록 대기 (_ensureAuth 와 같은 이유)
+    await Future.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+    AgentService.revoked.addListener(_onRevoked);
+    _onRevoked();   // 기다리는 사이 이미 끊겼을 수 있다
+  }
+
+  Future<void> _onRevoked() async {
+    if (!AgentService.revoked.value || _revokedPageOpen || !mounted) return;
+    _revokedPageOpen = true;
+    try {
+      await Get.to(() => CubeRemoteRegistrationPage(onDone: () => Get.back()));
+    } finally {
+      _revokedPageOpen = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    AgentService.revoked.removeListener(_onRevoked);
+    super.dispose();
   }
 
   /// support flavor 1회용 임시 비번 옵션 설정
