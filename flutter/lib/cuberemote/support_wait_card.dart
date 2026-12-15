@@ -134,8 +134,9 @@ class _SupportWaitCardState extends State<SupportWaitCard> {
           ),
         ),
         const SizedBox(height: 10),
+        // 버튼 이름은 2026-12-15 실기(Android 13) 화면 그대로. 기기·버전마다 달라 다른 이름은 괄호로
         const Text(
-          '화면 공유를 묻는 창이 뜨면 [지금 시작] 을 누르세요.\n'
+          '알림을 물으면 [허용], 화면 녹화·전송을 물으면 [시작하기] 를 누르세요 (기기에 따라 [지금 시작]).\n'
           '"앱 하나 / 전체 화면" 을 고르라고 하면 [전체 화면] 을 고르세요.',
           style: TextStyle(fontSize: 14, color: _muted, height: 1.5),
         ),
@@ -234,6 +235,19 @@ class _SupportWaitCardState extends State<SupportWaitCard> {
   }
 
   /// 원격 조작(접근성). 없어도 상담원이 화면은 본다 — 이 단계는 상담원이 보면서 안내한다.
+  ///
+  /// 앱이 접근성을 대신 켤 수는 없다 (Android 보안 정책). 줄일 수 있는 건 거기까지 가는 길이다:
+  /// RustDesk 기본 [입력 제어](model.toggleInput)는 안내 창 두 개 — "권한은 다시 연결할 때까지
+  /// 바뀌지 않을 수 있습니다" + "Android 입력 권한을 얻는 방법은?" — 를 거쳐서야 접근성 설정을 연다.
+  /// 둘 다 정보 창이라 건너뛰고 곧장 연다 (탭 7번 → 4번).
+  /// - 첫 창의 경고는 실기에서 해당 없었다: 상담원 접속 중에 켜도 재접속 없이 바로 조작됐다 (2026-12-15)
+  /// - CubeRemote Input 항목으로 바로 가는 intent(ACCESSIBILITY_DETAILS_SETTINGS)는
+  ///   OPEN_ACCESSIBILITY_DETAILS_SETTINGS(시스템 권한)가 필요해 못 쓴다 — 접근성 첫 화면까지가 한계
+  /// 돌아오면 MainActivity.onResume 이 input 상태를 다시 보내 '허용됨' 으로 바뀐다.
+  static void _openAccessibilitySettings() {
+    AndroidPermissionManager.startAction(kActionAccessibilitySettings);
+  }
+
   Widget _inputStep(ServerModel model) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,12 +269,14 @@ class _SupportWaitCardState extends State<SupportWaitCard> {
         if (!model.inputOk) ...[
           const SizedBox(height: 4),
           const Text(
-            '상담원이 화면을 보면서 안내해 드립니다.',
+            '상담원이 화면을 보면서 안내해 드립니다.\n'
+            '[허용하기] → 목록에서 [CubeRemote Input] → 스위치 켜기 → [허용]\n'
+            '([제거] 는 앱을 지우니 누르지 마세요)',
             style: TextStyle(fontSize: 14, color: _muted, height: 1.5),
           ),
           const SizedBox(height: 10),
           OutlinedButton(
-            onPressed: model.toggleInput,
+            onPressed: _openAccessibilitySettings,
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             child: const Text('허용하기', style: TextStyle(fontSize: 15)),
           ),

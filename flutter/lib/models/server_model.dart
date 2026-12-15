@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../common.dart';
 import '../common/formatter/id_formatter.dart';
+import '../cuberemote/config.dart' show isAgentFlavor;
 import '../desktop/pages/server_page.dart' as desktop;
 import '../desktop/widgets/tabbar_widget.dart';
 import '../mobile/pages/server_page.dart';
@@ -570,7 +571,14 @@ class ServerModel with ChangeNotifier {
       }
       scrollToBottom();
       notifyListeners();
-      if (isAndroid && !client.authorized) showLoginDialog(client);
+      // CubeRemote: agent 가 비밀번호로만 받을 때(approve-mode=password)는 이 창에 수락 버튼이 없고
+      //   [거부]만 있다 (showClientDialog). 상담원이 비밀번호를 넣는 사이 고객·매장 직원이 창을 닫으려고
+      //   [거부]를 눌러 접속이 끊겼다 → 띄우지 않는다 (2026-12-15 실기). 비밀번호가 맞으면 그대로 연결되고,
+      //   접속 표시와 [연결 해제]는 화면 공유 카드(ConnectionManager)에 남는다.
+      final cubePasswordOnlyAgent = isAgentFlavor && _approveMode == 'password';
+      if (isAndroid && !client.authorized && !cubePasswordOnlyAgent) {
+        showLoginDialog(client);
+      }
       if (isAndroid) androidUpdatekeepScreenOn();
     } catch (e) {
       debugPrint("Failed to call loginRequest,error:$e");
